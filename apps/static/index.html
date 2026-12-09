@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>فوترني · وكيل الفوترة لمحلات الملابس</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1f2328; --muted:#6b7075; --line:#e3e1dc; --accent:#1f6feb; --ok:#1a7f37; --warn:#9a6700; --bad:#cf222e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Tahoma, "Segoe UI", Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:14px 20px; background:var(--card); border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header .sub { color:var(--muted); font-size:13px; }
+  main { display:grid; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); gap:16px; padding:16px; max-width:1300px; margin:auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; display:flex; flex-direction:column; min-height:70vh; }
+  #chat { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; max-height:62vh; }
+  .msg { max-width:85%; padding:10px 12px; border-radius:10px; line-height:1.6; white-space:pre-wrap; font-size:14px; }
+  .owner { align-self:flex-start; background:#dcebff; }
+  .agent { align-self:flex-end; background:#f1f0ec; }
+  .msg .btns { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .msg button, .chips button { border:1px solid var(--line); background:#fff; border-radius:8px; padding:6px 10px; cursor:pointer; font-family:inherit; font-size:13px; }
+  .msg button:hover, .chips button:hover { border-color:var(--accent); }
+  .msg a { color:var(--accent); }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; padding:10px 16px; border-top:1px solid var(--line); }
+  .chips span { color:var(--muted); font-size:12px; width:100%; }
+  form { display:flex; gap:8px; padding:12px 16px; border-top:1px solid var(--line); align-items:center; }
+  form input[type=text] { flex:1; padding:10px; border:1px solid var(--line); border-radius:8px; font-family:inherit; font-size:14px; }
+  .iconbtn { border:1px solid var(--line); background:#fff; border-radius:8px; padding:9px 11px; cursor:pointer; font-size:15px; }
+  .iconbtn.rec { background:#ffe5e5; border-color:var(--bad); }
+  .send { background:var(--accent); color:#fff; border:none; border-radius:8px; padding:10px 16px; cursor:pointer; font-family:inherit; }
+  .tabs { display:flex; border-bottom:1px solid var(--line); }
+  .tabs button { flex:1; padding:10px; border:none; background:none; cursor:pointer; font-family:inherit; font-size:14px; color:var(--muted); }
+  .tabs button.on { color:var(--ink); border-bottom:2px solid var(--accent); font-weight:bold; }
+  .tab { padding:12px 16px; overflow-y:auto; max-height:66vh; display:none; font-size:13px; }
+  .tab.on { display:block; }
+  .inv { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:8px; }
+  .inv .st { font-weight:bold; }
+  .st.submitted { color:var(--ok); } .st.draft { color:var(--warn); } .st.cancelled { color:var(--muted); }
+  .flag { color:var(--warn); } .err { color:var(--bad); }
+  .step { border-right:3px solid var(--accent); padding:4px 10px; margin-bottom:8px; background:#fafafa; }
+  .step code { direction:ltr; display:block; text-align:left; white-space:pre-wrap; font-size:11px; color:#444; }
+  .typing { color:var(--muted); font-size:13px; align-self:flex-end; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>فوترني 🧾 وكيل الفوترة الوطنية لمحلات الملابس</h1>
+    <div class="sub">اكتب أو سجّل أو صوّر مبيعاتك بأي طريقة. الوكيل بجهّز الفواتير، وما بيرفع إشي قبل موافقتك.</div>
+  </div>
+  <div class="sub">نموذج أولي · بيانات مصطنعة · نظام الفوترة بنسخة محاكاة · <a href="#" id="reset">جلسة جديدة</a></div>
+</header>
+<main>
+  <section class="panel">
+    <div id="chat"></div>
+    <div class="chips">
+      <span>جرّب رسائل جاهزة:</span>
+      <button>بعت لأبو خالد 3 بناطيل جينز كل واحد بـ 15 ليرة وجاكيت بـ 30، دفع كاش</button>
+      <button>بعت معطف ب40 بدل 45 عملتله خصم</button>
+      <button>حط على حساب بوتيك النور 10 بلايز ب9، بدفعوا آخر الشهر</button>
+      <button>بعت شوية قمصان الصبح</button>
+      <button>سكّر اليوم</button>
+      <button>أبو خالد رجّع الجاكيت</button>
+      <button>كم بعنا اليوم؟</button>
+    </div>
+    <form id="f">
+      <input type="text" id="t" placeholder="مثلًا: وحدة اشترت فستان أسود ب25 وشال ب5 كاش" autocomplete="off">
+      <button type="button" class="iconbtn" id="mic" title="سجّل رسالة صوتية">🎤</button>
+      <button type="button" class="iconbtn" id="img" title="صورة ورقة مبيعات">📷</button>
+      <input type="file" id="file" accept="image/*,audio/*" hidden>
+      <button class="send">إرسال</button>
+    </form>
+  </section>
+  <section class="panel">
+    <div class="tabs">
+      <button data-tab="invs" class="on">الفواتير</button>
+      <button data-tab="trace">خطوات الوكيل</button>
+      <button data-tab="log">سجل العمليات</button>
+    </div>
+    <div class="tab on" id="invs"></div>
+    <div class="tab" id="trace"><div class="sub">هون بتشوف كيف قسّم الوكيل الطلب لخطوات، وأي أداة استدعى، وشو رجعتله.</div></div>
+    <div class="tab" id="log"></div>
+  </section>
+</main>
+<script>
+let shop = localStorage.getItem("fwt_shop");
+if (!shop) { shop = "web-" + Math.random().toString(36).slice(2, 10); localStorage.setItem("fwt_shop", shop); }
+const chat = document.getElementById("chat");
+const esc = s => (s || "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+function bubble(cls, text, buttons, links) {
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  d.innerHTML = esc(text).replace(/\*([^*]+)\*/g, "<b>$1</b>");
+  if (links && links.length) {
+    const p = document.createElement("div");
+    p.innerHTML = "🔗 " + links.map(([l, u]) => `<a href="${u}" target="_blank">فاتورة ${esc(l)}</a>`).join(" · ");
+    d.appendChild(p);
+  }
+  if (buttons && buttons.length) {
+    const b = document.createElement("div"); b.className = "btns";
+    buttons.flat().forEach(btn => {
+      const x = document.createElement("button"); x.textContent = btn.label;
+      x.onclick = () => { b.querySelectorAll("button").forEach(y => y.disabled = true); act(btn.action, btn.label); };
+      b.appendChild(x);
+    });
+    d.appendChild(b);
+  }
+  chat.appendChild(d); chat.scrollTop = chat.scrollHeight;
+}
+function typing(on) {
+  let t = document.getElementById("typing");
+  if (on && !t) { t = document.createElement("div"); t.id = "typing"; t.className = "typing"; t.textContent = "فوترني بيشتغل…"; chat.appendChild(t); }
+  if (!on && t) t.remove();
+  chat.scrollTop = chat.scrollHeight;
+}
+function show(res) {
+  (res.replies || []).forEach(r => bubble("agent", r.text, r.buttons, r.links));
+  if (res.trace && res.trace.length) {
+    const tr = document.getElementById("trace");
+    tr.innerHTML = res.trace.map(s => `<div class="step"><b>${s.step}. ${esc(s.tool)}</b> <span class="sub">(${s.llm_seconds ?? "-"} ث)</span> · ${esc(s.thought || "")}
+      <code>${esc(JSON.stringify(s.args))}${s.observation ? "\n→ " + esc(JSON.stringify(s.observation)).slice(0, 600) : ""}</code></div>`).join("");
+  }
+  refresh();
+}
+async function send(text, file) {
+  if (!text && !file) return;
+  bubble("owner", text || (file.type.startsWith("audio") ? "🎤 رسالة صوتية" : "📷 صورة"));
+  const fd = new FormData(); fd.append("shop_id", shop); fd.append("text", text || "");
+  if (file) fd.append("file", file, file.name || "upload");
+  typing(true);
+  try { const r = await fetch("/api/message", {method:"POST", body:fd}); show(await r.json()); }
+  catch (e) { bubble("agent", "صار خطأ بالاتصال: " + e); }
+  typing(false);
+}
+async function act(action, label) {
+  bubble("owner", label);
+  typing(true);
+  const r = await fetch("/api/action", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({shop_id: shop, action})});
+  typing(false); show(await r.json());
+}
+async function refresh() {
+  const r = await (await fetch("/api/state?shop_id=" + shop)).json();
+  const names = {draft:"مسودة", submitted:"مرفوعة", cancelled:"ملغاة", approved:"معتمدة", rejected:"مرفوضة"};
+  document.getElementById("invs").innerHTML = r.invoices.length ? r.invoices.map(i => `<div class="inv">
+    <span class="st ${i.status}">#${i.invoice_id} ${i.kind === "credit_note" ? "إشعار دائن" : "فاتورة"} · ${names[i.status] || i.status}</span>
+    · ${esc(i.customer || "زبون نقدي")} · <b>${i.total.toFixed(3)} د.أ</b>
+    <div>${i.lines.map(l => `${l.qty} × ${esc(l.name)} @ ${l.unit_price}`).join("، ")}</div>
+    ${(i.flags || []).map(f => `<div class="flag">⚠️ ${esc(f)}</div>`).join("")}
+    ${(i.validation || []).map(f => `<div class="err">⛔ ${esc(f)}</div>`).join("")}
+    ${i.error ? `<div class="err">رفض النظام: ${esc(i.error)}</div>` : ""}
+    ${i.url ? `<a href="${i.url}" target="_blank">عرض الفاتورة و QR</a> · <span class="sub">${esc(i.uuid)}</span>` : ""}
+  </div>`).join("") : '<div class="sub">لسا ما في فواتير. ابعت أول بيعة من اليسار.</div>';
+  const who = {owner:"👤 المالك", agent:"🤖 الوكيل", system:"⚙️ النظام"};
+  document.getElementById("log").innerHTML = r.events.map(e => `<div class="inv"><b>${who[e.actor] || e.actor}</b> · ${esc(e.action)} · <span class="sub">${esc(e.ts)}</span>
+    ${e.action === "run" ? "" : `<div class="sub" style="direction:ltr;text-align:left">${esc((e.detail || "").slice(0, 300))}</div>`}</div>`).join("");
+}
+document.getElementById("f").onsubmit = e => { e.preventDefault(); const t = document.getElementById("t"); const v = t.value.trim(); t.value = ""; send(v); };
+document.querySelectorAll(".chips button").forEach(b => b.onclick = () => send(b.textContent));
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button, .tab").forEach(x => x.classList.remove("on"));
+  b.classList.add("on"); document.getElementById(b.dataset.tab).classList.add("on");
+});
+document.getElementById("img").onclick = () => document.getElementById("file").click();
+document.getElementById("file").onchange = e => { const f = e.target.files[0]; if (f) send("", f); e.target.value = ""; };
+document.getElementById("reset").onclick = e => { e.preventDefault(); localStorage.removeItem("fwt_shop"); location.reload(); };
+let rec = null, chunks = [];
+document.getElementById("mic").onclick = async () => {
+  const btn = document.getElementById("mic");
+  if (rec && rec.state === "recording") { rec.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    rec = new MediaRecorder(stream); chunks = [];
+    rec.ondataavailable = e => chunks.push(e.data);
+    rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); btn.classList.remove("rec"); btn.textContent = "🎤";
+      const type = rec.mimeType || "audio/webm"; send("", new File([new Blob(chunks, {type})], "voice." + (type.includes("ogg") ? "ogg" : "webm"), {type})); };
+    rec.start(); btn.classList.add("rec"); btn.textContent = "⏹";
+  } catch (e) { bubble("agent", "ما قدرت أوصل للمايكروفون: " + e); }
+};
+bubble("agent", "أهلين! أنا فوترني 👋\nابعتلي أي بيعة زي ما بتحكيها: كتابة، أو رسالة صوتية، أو صورة الورقة.\nبجهّز الفواتير طول اليوم، وآخر اليوم بعرضها عليك. ما برفع إشي على نظام الفوترة قبل موافقتك.");
+refresh();
+</script>
+</body>
+</html>

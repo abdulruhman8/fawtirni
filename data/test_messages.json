@@ -1,0 +1,22 @@
+[
+  {"id": "t01", "input": "بعت لأبو خالد 3 بناطيل جينز كل واحد بـ 15 ليرة وجاكيت بـ 30، دفع كاش", "expected": {"action": "invoice", "payment": "cash", "customer_type": "consumer", "items": [{"type": "jeans", "qty": 3, "unit_price": 15}, {"type": "jacket", "qty": 1, "unit_price": 30}]}},
+  {"id": "t02", "input": "حط على حساب بوتيك النور 10 بلايز، والفاتورة باسمهم", "expected": {"action": "ask", "reason": "business invoice needs buyer tax number"}},
+  {"id": "t03", "input": "بعت شوية قمصان الصبح", "expected": {"action": "ask", "reason": "quantity and price unknown"}},
+  {"id": "t04", "input": "وحدة اشترت فستان أسود بـ 25 وشال بـ 5 كاش", "expected": {"action": "invoice", "payment": "cash", "customer_type": "consumer", "items": [{"type": "dress", "qty": 1, "unit_price": 25}, {"type": "shawl", "qty": 1, "unit_price": 5}]}},
+  {"id": "t05", "input": "زلمة أخذ كنزتين صوف كل وحدة 14 دينار", "expected": {"action": "invoice", "payment": "cash", "customer_type": "consumer", "items": [{"type": "sweater", "qty": 2, "unit_price": 14}]}},
+  {"id": "t06", "input": "بعت عباية ب28 لأم محمد، دفعت بالبطاقة", "expected": {"action": "invoice", "payment": "cash", "customer_type": "consumer", "items": [{"type": "abaya", "qty": 1, "unit_price": 28}]}},
+  {"id": "t07", "input": "طقم رياضة كحلي مقاس لارج ب 22 وكلسات ب 3", "expected": {"action": "invoice", "payment": "cash", "customer_type": "consumer", "items": [{"type": "tracksuit", "qty": 1, "unit_price": 22}, {"type": "socks", "qty": 1, "unit_price": 3}]}},
+  {"id": "t08", "input": "بعت 4 تيشيرتات كل وحدة بسبعة", "expected": {"action": "invoice", "payment": "cash", "customer_type": "consumer", "items": [{"type": "tshirt", "qty": 4, "unit_price": 7}]}},
+  {"id": "t09", "input": "بوط سبورت أبيض 42 بخمسة وثلاثين ليرة", "expected": {"action": "invoice", "payment": "cash", "customer_type": "consumer", "items": [{"type": "sneakers", "qty": 1, "unit_price": 35}]}},
+  {"id": "t10", "input": "بعت معطف ب40 بدل 45 عملتله خصم", "expected": {"action": "invoice", "payment": "cash", "customer_type": "consumer", "items": [{"type": "coat", "qty": 1, "unit_price": 40}], "flag": "price differs from catalog"}},
+  {"id": "t11", "input": "أبو خالد رجّع الجاكيت", "expected": {"action": "credit_note"}},
+  {"id": "t12", "input": "كم بعنا اليوم؟", "expected": {"action": "summary"}},
+  {"id": "t13", "input": "سكّر اليوم", "expected": {"action": "request_approval"}},
+  {"id": "t14", "input": "بيجامتين زهر وحدة ب11 دينار", "expected": {"action": "invoice", "payment": "cash", "customer_type": "consumer", "items": [{"type": "pajama", "qty": 2, "unit_price": 11}]}},
+  {"id": "t15", "input": "قشاط جلد بني بستة", "expected": {"action": "invoice", "payment": "cash", "customer_type": "consumer", "items": [{"type": "belt", "qty": 1, "unit_price": 6}]}},
+  {"id": "t16", "input": "بعت بنطلون قماش رمادي 32 ب18 وقميص أبيض ب12 لنفس الزبون", "expected": {"action": "invoice", "payment": "cash", "customer_type": "consumer", "items": [{"type": "trousers", "qty": 1, "unit_price": 18}, {"type": "shirt", "qty": 1, "unit_price": 12}]}},
+  {"id": "t17", "input": "شركة الأفق أخذت 20 قميص رسمي ب12 الحبة، رقمهم الضريبي 12345678، بدفعوا آخر الشهر", "expected": {"action": "invoice", "payment": "credit", "customer_type": "business", "items": [{"type": "shirt", "qty": 20, "unit_price": 12}]}},
+  {"id": "t18", "input": "بعت 2 بلوزة", "expected": {"action": "ask", "reason": "price unknown"}},
+  {"id": "t19", "input": "فستانين سهرة واحد أحمر وواحد زيتي، كل واحد 25", "expected": {"action": "invoice", "payment": "cash", "customer_type": "consumer", "items": [{"type": "dress", "qty": 2, "unit_price": 25}]}},
+  {"id": "t20", "input": "لفحتين وكنزة، اللفحة بخمسة والكنزة ب14، كاش", "expected": {"action": "invoice", "payment": "cash", "customer_type": "consumer", "items": [{"type": "shawl", "qty": 2, "unit_price": 5}, {"type": "sweater", "qty": 1, "unit_price": 14}]}}
+]

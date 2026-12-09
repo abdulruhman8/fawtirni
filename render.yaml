@@ -1,0 +1,14 @@
+# One-click deploy on Render (free plan): New + > Blueprint > pick this repo, then paste GEMINI_API_KEY.
+services:
+  - type: web
+    name: fawtirni
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      - key: JOFOTARA_MODE
+        value: mock
