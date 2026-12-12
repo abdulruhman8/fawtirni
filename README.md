@@ -82,7 +82,7 @@ docker run -p 7860:7860 --env-file .env fawtirni     # ثم افتح http://loca
 ## 4. الاختبارات والقياس
 
 ```bash
-pytest -q                                # 41 اختبارًا تعمل بدون مفتاح API (نموذج لغوي وهمي بخطوات مكتوبة)
+pytest -q                                # 42 اختبارًا تعمل بدون مفتاح API (نموذج لغوي وهمي بخطوات مكتوبة)
 python scripts/evaluate.py --publish     # يقيس الوكيل الحقيقي (Gemini) على 45 رسالة ويكتب docs/eval_report.json لصفحة /eval
 ```
 
