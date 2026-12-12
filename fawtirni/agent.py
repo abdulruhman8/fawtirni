@@ -706,12 +706,17 @@ class FawtirniAgent:
         run = run if run is not None else {}
         try:
             if tool == "transcribe_audio":
-                data, mime, _ = s.media[args["media_id"]]
-                text = self.llm.transcribe(data, mime)
+                item = s.media[args["media_id"]]
+                hint = (item[3] if len(item) > 3 else "") or ""
+                if hint.strip():
+                    # The browser already turned the recording into text (speech recognition, ar-JO): use it.
+                    text, source = hint.strip(), "speech recognition in the browser"
+                else:
+                    text, source = self.llm.transcribe(item[0], item[1]), "Gemini"
                 run["heard"] = run.get("heard", "") + " " + text
-                return {"text": text}
+                return {"text": text, "source": source}
             if tool == "read_image":
-                data, mime, _ = s.media[args["media_id"]]
+                data, mime = s.media[args["media_id"]][:2]
                 text = self.llm.read_image(data, mime)
                 run["heard"] = run.get("heard", "") + " " + text
                 return {"text": text}

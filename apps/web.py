@@ -128,11 +128,12 @@ def maybe_cleanup(force=False):
 
 
 def to_ogg(data: bytes, mime: str) -> tuple[bytes, str]:
-    """Browsers record webm/opus; convert to ogg (well supported by the LLM) when ffmpeg exists."""
-    if "webm" not in mime or not shutil.which("ffmpeg"):
-        return data, mime.split(";")[0]
+    """Chrome records webm/opus and Safari records mp4/aac; convert anything the LLM doesn't take to ogg."""
+    base = mime.split(";")[0]
+    if base in ("audio/ogg", "audio/wav", "audio/mp3", "audio/mpeg", "audio/flac", "audio/aac") or not shutil.which("ffmpeg"):
+        return data, base
     with tempfile.TemporaryDirectory() as d:
-        src, dst = Path(d) / "in.webm", Path(d) / "out.ogg"
+        src, dst = Path(d) / "in.bin", Path(d) / "out.ogg"
         src.write_bytes(data)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-c:a", "libopus", str(dst)],
                        check=True, timeout=30)
@@ -150,8 +151,8 @@ def notice(text, kind="error"):
     return {"replies": [{"text": text, "buttons": [], "links": [], "kind": kind, "data": None}], "trace": []}
 
 
-async def read_media(file: UploadFile | None):
-    """Returns (media, error_message)."""
+async def read_media(file: UploadFile | None, transcript: str = ""):
+    """Returns (media, error_message). For voice notes, `transcript` is the browser's own speech-to-text (may be empty)."""
     if file is None or not file.filename:
         return None, None
     limit = MAX_UPLOAD_MB * 1024 * 1024
@@ -166,7 +167,7 @@ async def read_media(file: UploadFile | None):
             data, mime = await run_in_threadpool(to_ogg, data, mime.replace("video/", "audio/"))
         except Exception:  # noqa: BLE001
             return None, "🎤 ما قدرت أقرأ التسجيل الصوتي، جرّب تسجّل مرة ثانية."
-        return (data, mime, "audio"), None
+        return (data, mime, "audio", (transcript or "").strip()[:2000]), None
     if mime.startswith("image"):
         return (data, mime, "image"), None
     return None, "📎 نوع الملف غير مدعوم. ابعت صورة أو رسالة صوتية."
@@ -186,11 +187,11 @@ def guard(request: Request, shop_id: str):
 # ---------------------------------------------------------------- chat
 @app.post("/api/message")
 async def api_message(request: Request, shop_id: str = Form(...), text: str = Form(""),
-                      file: UploadFile | None = File(None)):
+                      file: UploadFile | None = File(None), transcript: str = Form("")):
     err = guard(request, shop_id)
     if err:
         return err
-    media, merr = await read_media(file)
+    media, merr = await read_media(file, transcript)
     if merr:
         return notice(merr)
     a = agent()
@@ -200,11 +201,11 @@ async def api_message(request: Request, shop_id: str = Form(...), text: str = Fo
 
 @app.post("/api/message/stream")
 async def api_message_stream(request: Request, shop_id: str = Form(...), text: str = Form(""),
-                             file: UploadFile | None = File(None)):
+                             file: UploadFile | None = File(None), transcript: str = Form("")):
     """Same as /api/message, but streams the agent's steps as Server-Sent Events, then the final replies."""
     err, media = guard(request, shop_id), None
     if not err:
-        media, merr = await read_media(file)
+        media, merr = await read_media(file, transcript)
         if merr:
             err = notice(merr)
 

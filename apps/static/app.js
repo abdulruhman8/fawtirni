@@ -195,7 +195,7 @@ async function postStream(fd, onStep) {
   return final;
 }
 
-async function send(text, file, {silent = false} = {}) {
+async function send(text, file, {silent = false, transcript = ""} = {}) {
   text = (text || "").trim();
   if ((!text && !file) || ui.busy) return null;
   if (!navigator.onLine && !file) { queueOffline(text); return null; }
@@ -204,6 +204,7 @@ async function send(text, file, {silent = false} = {}) {
   const fd = new FormData();
   fd.append("shop_id", shop); fd.append("text", text);
   if (file) fd.append("file", file, file.name || "upload");
+  if (transcript) fd.append("transcript", transcript);
   setBusy(true);
   clearTrace();
   const typing = startTyping();
@@ -914,6 +915,25 @@ $("#closeDrawer").onclick = closeDrawer;
 $("#backdrop").onclick = closeDrawer;
 
 let rec = null, chunks = [];
+/* Speech recognition runs next to the recorder (Chrome / Edge / Safari): the words reach the agent in a
+   second, and the audio file is still sent so the server can transcribe it when the browser can't. */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function startRecognition() {
+  if (!SR) return null;
+  const r = new SR(), st = {r, text: [], done: null};
+  r.lang = "ar-JO"; r.continuous = true; r.interimResults = false; r.maxAlternatives = 1;
+  r.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) st.text.push(e.results[i][0].transcript); };
+  st.ended = new Promise(res => { st.done = res; });
+  r.onend = () => st.done(); r.onerror = () => st.done();
+  try { r.start(); } catch (_) { return null; }
+  return st;
+}
+async function stopRecognition(st) {
+  if (!st) return "";
+  try { st.r.stop(); } catch (_) {}
+  await Promise.race([st.ended, new Promise(res => setTimeout(res, 2500))]);
+  return st.text.join(" ").trim();
+}
 $("#mic").onclick = async () => {
   const btn = $("#mic");
   if (rec && rec.state === "recording") { rec.stop(); return; }
@@ -921,11 +941,14 @@ $("#mic").onclick = async () => {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({audio: true});
     rec = new MediaRecorder(stream); chunks = [];
+    const recog = startRecognition();
     rec.ondataavailable = e => chunks.push(e.data);
-    rec.onstop = () => {
+    rec.onstop = async () => {
       stream.getTracks().forEach(t => t.stop()); btn.classList.remove("rec"); btn.textContent = "🎤";
       const type = rec.mimeType || "audio/webm";
-      send("", new File([new Blob(chunks, {type})], "voice." + (type.includes("ogg") ? "ogg" : "webm"), {type}));
+      const ext = type.includes("ogg") ? "ogg" : type.includes("mp4") ? "m4a" : "webm";
+      const transcript = await stopRecognition(recog);
+      send("", new File([new Blob(chunks, {type})], "voice." + ext, {type}), {transcript});
     };
     rec.start(); btn.classList.add("rec"); btn.textContent = "⏹";
     toast("🎙️ عم بسجّل… اضغط ⏹ لما تخلص");

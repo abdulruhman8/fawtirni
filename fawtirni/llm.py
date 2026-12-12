@@ -34,16 +34,18 @@ class GeminiLLM:
         self.client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=25_000))
         self.model = model or config.GEMINI_MODEL
 
-    def _call(self, contents, system=None, want_json=False, retries=2):
+    def _call(self, contents, system=None, want_json=False, retries=2, timeout_ms=None, max_models=None):
         cfg = self.types.GenerateContentConfig(
             system_instruction=system,
             temperature=0.1,
             response_mime_type="application/json" if want_json else None,
+            http_options=self.types.HttpOptions(timeout=timeout_ms) if timeout_ms else None,
         )
         last = None
         # Free-tier models are sometimes overloaded (503) or rate limited (429):
         # retry, then fall back to the next model in the list.
-        for model in [self.model] + [m for m in config.GEMINI_FALLBACK_MODELS if m != self.model]:
+        models = [self.model] + [m for m in config.GEMINI_FALLBACK_MODELS if m != self.model]
+        for model in models[:max_models] if max_models else models:
             for attempt in range(retries):
                 try:
                     resp = self.client.models.generate_content(model=model, contents=contents, config=cfg)
@@ -61,7 +63,10 @@ class GeminiLLM:
 
     def transcribe(self, audio: bytes, mime: str = "audio/ogg") -> str:
         part = self.types.Part.from_bytes(data=audio, mime_type=mime)
-        return self._call([part, "اكتب نص هذه الرسالة الصوتية حرفيًا كما قيلت باللهجة الأردنية، بدون أي إضافة أو شرح."]).strip()
+        # Audio on the free tier can take 20-40 s, so it gets a long timeout and at most 2 attempts
+        # (the 25 s default cut every audio call off before the model answered).
+        return self._call([part, "اكتب نص هذه الرسالة الصوتية حرفيًا كما قيلت باللهجة الأردنية، بدون أي إضافة أو شرح."],
+                          retries=1, timeout_ms=60_000, max_models=2).strip()
 
     def read_image(self, image: bytes, mime: str = "image/jpeg") -> str:
         part = self.types.Part.from_bytes(data=image, mime_type=mime)

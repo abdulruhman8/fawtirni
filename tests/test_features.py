@@ -552,3 +552,20 @@ def test_draft_rejects_sku_not_returned_by_search(tmp_path):
     assert "error" in agent.last_trace[1]["observation"]
     drafts = agent.store.list("s", status="draft")
     assert len(drafts) == 1 and drafts[0]["lines"][0]["sku"] == socks
+
+
+def test_voice_note_uses_browser_transcript_when_sent(tmp_path):
+    """When the browser already recognised the speech, the agent uses those words instead of waiting on the LLM."""
+    from fawtirni import jofotara
+    from fawtirni.agent import FawtirniAgent
+    from fawtirni.llm import ScriptedLLM
+    from fawtirni.store import Store
+    jofotara._seen_ids.clear()
+    llm = ScriptedLLM([
+        {"tool": "transcribe_audio", "args": {"media_id": "m1"}},
+        {"tool": "reply", "args": {"message": "تمام"}},
+    ], transcript="SHOULD NOT BE USED")
+    agent = FawtirniAgent(llm, store=Store(tmp_path / "v.db"))
+    agent.handle_message("s", None, media=(b"x", "audio/ogg", "audio", "بعت بنطلون جينز بخمسطعش"))
+    obs = agent.last_trace[0]["observation"]
+    assert obs["text"] == "بعت بنطلون جينز بخمسطعش" and "browser" in obs["source"]
