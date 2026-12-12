@@ -462,3 +462,52 @@ def test_telegram_close_reminder_shows_card_and_never_submits(agent, monkeypatch
     asyncio.run(tg.close_reminder(Ctx()))      # only once a day
     assert len(sent) == 2 and "تسكير" in sent[0][1] and "ملخص للاعتماد" in sent[1][1]
     assert agent.store.list(chat, status="submitted") == []
+
+
+# ---------------------------------------------------------------- guards found while testing with the real model
+def test_new_sale_cannot_overwrite_open_draft(agent):
+    agent.llm.steps = draft_steps([{"sku": sku_of("jeans"), "qty": 3, "unit_price": 15},
+                                   {"sku": sku_of("jacket"), "qty": 1, "unit_price": 30}])
+    agent.handle_message(SHOP, "بعت لأبو خالد 3 بناطيل جينز كل واحد بـ 15 ليرة وجاكيت بـ 30، دفع كاش")
+    first = agent.store.list(SHOP, status="draft")[0]
+    coat = sku_of("coat")
+    # what Gemini really did: update the open draft with the coat
+    agent.llm.steps = [{"tool": "search_catalog", "args": {"queries": ["معطف"]}},
+                       {"tool": "update_draft", "args": {"invoice_id": first["id"], "lines": [
+                           {"sku": coat, "qty": 3, "unit_price": 15}, {"sku": coat, "qty": 1, "unit_price": 40}]}},
+                       {"tool": "create_draft_invoice", "args": {"customer_type": "consumer", "payment": "cash",
+                                                                 "lines": [{"sku": coat, "qty": 1, "unit_price": 40}]}},
+                       {"tool": "reply", "args": {"message": "جهزت مسودة المعطف"}}]
+    agent.handle_message(SHOP, "بعت معطف ب40 بدل 45 عملتله خصم")
+    assert "error" in agent.last_trace[1]["observation"]
+    assert agent.store.get(first["id"])["lines"] == first["lines"]          # untouched
+    assert len(agent.store.list(SHOP, status="draft")) == 2
+
+
+def test_explicit_edit_or_pending_answer_may_update_lines(agent):
+    agent.llm.steps = draft_steps([{"sku": sku_of("jeans"), "qty": 3, "unit_price": 15}])
+    agent.handle_message(SHOP, "بعت لأبو خالد 3 جينز ب15")
+    d = agent.store.list(SHOP, status="draft")[0]
+    agent.llm.steps = [{"tool": "update_draft", "args": {"invoice_id": d["id"], "lines": [
+        {"sku": sku_of("jeans"), "qty": 2, "unit_price": 15}]}}, {"tool": "reply", "args": {"message": "عدلتها"}}]
+    agent.handle_message(SHOP, "صحّح فاتورة أبو خالد، كانوا بنطلونين مش 3")
+    assert agent.store.get(d["id"])["lines"][0]["qty"] == 2
+
+
+def test_no_approval_card_right_after_a_normal_sale(agent):
+    agent.llm.steps = draft_steps([{"sku": sku_of("jeans"), "qty": 1, "unit_price": 15}])[:2] + \
+        [{"tool": "request_approval", "args": {"note": "هل تود اعتمادها؟"}}]
+    r = agent.handle_message(SHOP, "بعت جينز ب15")
+    assert len(r) == 1 and r[0].kind == "text" and "سكّر اليوم" in r[0].text
+    # but closing the day shows the card, without repeating the model's long note
+    agent.llm.steps = [{"tool": "request_approval", "args": {"note": "جاهز لتسكير اليوم: الفواتير #1..."}}]
+    r = agent.handle_message(SHOP, "سكّر اليوم")
+    assert len(r) == 1 and r[0].kind == "approval"
+
+
+def test_reply_mentions_customer_memory(agent):
+    agent.store.upsert_customer(SHOP, "بوتيك النور", "بوتيك النور", "business", "12345678", "credit")
+    agent.llm.steps = draft_steps([{"sku": sku_of("blouse"), "qty": 5, "unit_price": 9}], customer="بوتيك النور",
+                                  ctype="business", payment="credit", final="ضفت 5 بلايز على حساب بوتيك النور.")
+    r = agent.handle_message(SHOP, "حط على حساب بوتيك النور 5 بلايز ب9")
+    assert "12345678" in r[0].text and "سجل الزبائن" in r[0].text
