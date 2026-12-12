@@ -68,7 +68,7 @@ def test_owner_edit_clears_price_flag_and_never_submits(agent, client):
 
 def test_owner_edit_rejected_for_submitted_or_other_shop(agent, client):
     agent.llm.steps = draft_steps([{"sku": sku_of("jacket"), "qty": 1, "unit_price": 30}])
-    agent.handle_message(SHOP, "بعت جاكيت ب30")
+    agent.handle_message(SHOP, "بعت لأبو خالد جاكيت ب30")
     d = agent.store.list(SHOP, status="draft")[0]
     assert client.post(f"/api/drafts/{d['id']}", json={"shop_id": "web-other", "customer_name": "x"}).status_code == 400
     agent.approve_ready(SHOP)
@@ -511,3 +511,19 @@ def test_reply_mentions_customer_memory(agent):
                                   ctype="business", payment="credit", final="ضفت 5 بلايز على حساب بوتيك النور.")
     r = agent.handle_message(SHOP, "حط على حساب بوتيك النور 5 بلايز ب9")
     assert "12345678" in r[0].text and "سجل الزبائن" in r[0].text
+
+
+def test_unnamed_sale_is_walk_in_not_previous_customer(agent):
+    agent.llm.steps = draft_steps([{"sku": sku_of("jeans"), "qty": 3, "unit_price": 15}])
+    agent.handle_message(SHOP, "بعت لأبو خالد 3 بناطيل جينز كل واحد بـ 15")
+    assert agent.store.list(SHOP, status="draft")[0]["customer_name"] == "أبو خالد"
+    # what the real model did: the next message has no name, yet it reused "أبو خالد"
+    agent.llm.steps = draft_steps([{"sku": sku_of("coat"), "qty": 1, "unit_price": 40}])
+    agent.handle_message(SHOP, "بعت معطف ب40 بدل 45 عملتله خصم")
+    coat = agent.store.list(SHOP, status="draft")[-1]
+    assert coat["customer_name"] is None and coat["customer_type"] == "consumer"
+    assert "زبون نقدي" in agent.last_trace[1]["observation"]["note"]
+    # a slightly misspelt name in the message still counts as named
+    agent.llm.steps = draft_steps([{"sku": sku_of("jacket"), "qty": 1, "unit_price": 30}])
+    agent.handle_message(SHOP, "بعت لابو خاالد جاكيت ب30")
+    assert agent.store.list(SHOP, status="draft")[-1]["customer_name"] == "أبو خالد"

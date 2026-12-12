@@ -55,7 +55,7 @@ SYSTEM_PROMPT = """أنت "فوترني"، وكيل ذكي يعمل لصاحب �
 - transcribe_audio {"media_id": str} -> نص الرسالة الصوتية
 - read_image {"media_id": str} -> نص الورقة المكتوبة
 - search_catalog {"queries": [str, ...]} -> لكل صنف ذكره المالك قائمة أصناف مطابقة (sku, name, size, color, price_jod). ابحث عن كل الأصناف في استدعاء واحد.
-- create_draft_invoice {"customer_name": str|null, "customer_type": "consumer"|"business", "buyer_tax_number": str|null,
+- create_draft_invoice {"customer_name": str|null (فقط اسم مذكور في رسالة المالك الحالية، وإلا null = زبون نقدي), "customer_type": "consumer"|"business", "buyer_tax_number": str|null,
      "payment": "cash"|"credit", "lines": [{"sku": str, "qty": number, "unit_price": number}]} -> رقم المسودة والمجموع والتنبيهات
 - update_draft {"invoice_id": int, "buyer_tax_number"?: str, "customer_name"?: str, "customer_type"?: str, "payment"?: str,
      "lines"?: [{"sku","qty","unit_price"}]} -> المسودة بعد التعديل
@@ -121,6 +121,23 @@ CLOSE_INTENT = re.compile(r"(سكّ?ر|سكير|تسكير|خلصنا|اعتمد
 
 def customer_key(name: str | None) -> str:
     return normalize(name or "")
+
+
+NAME_FILLERS = {normalize(x) for x in ("ابو", "أبو", "ام", "أم", "محل", "بوتيك", "شركة", "مؤسسة", "الحاج", "الحجة",
+                                       "استاذ", "أستاذ", "ست", "عمو", "خالة", "دكتور")}
+
+
+def name_in_text(name: str | None, text: str) -> bool:
+    """Is the customer named in what the owner actually said? (a distinctive word of the name is in the text)"""
+    words = [w for w in customer_key(name).split() if len(w) >= 2 and w not in NAME_FILLERS]
+    t = normalize(text)
+    tokens = set(t.split())
+    for w in words:
+        if w in tokens or (len(w) >= 3 and w in t):
+            return True
+        if len(w) >= 4 and any(len(x) >= 4 and SequenceMatcher(None, w, x).ratio() >= 0.8 for x in tokens):
+            return True  # spelling slip: "خالد" / "خاالد"
+    return False
 
 
 def name_similarity(a: str, b: str) -> float:
@@ -690,10 +707,14 @@ class FawtirniAgent:
         try:
             if tool == "transcribe_audio":
                 data, mime, _ = s.media[args["media_id"]]
-                return {"text": self.llm.transcribe(data, mime)}
+                text = self.llm.transcribe(data, mime)
+                run["heard"] = run.get("heard", "") + " " + text
+                return {"text": text}
             if tool == "read_image":
                 data, mime, _ = s.media[args["media_id"]]
-                return {"text": self.llm.read_image(data, mime)}
+                text = self.llm.read_image(data, mime)
+                run["heard"] = run.get("heard", "") + " " + text
+                return {"text": text}
             if tool == "search_catalog":
                 queries = args.get("queries") or [args.get("query", "")]
                 if isinstance(queries, str):
@@ -705,7 +726,7 @@ class FawtirniAgent:
                     out[str(q)] = res or "لا يوجد صنف مطابق في الكتالوج"
                 return {"results": out}
             if tool == "create_draft_invoice":
-                out = self._create_draft(shop_id, args, owner_text)
+                out = self._create_draft(shop_id, args, owner_text, run)
                 if out.get("invoice_id"):
                     run["drafts_created"] = run.get("drafts_created", 0) + 1
                 if out.get("customer_memory"):
@@ -745,8 +766,21 @@ class FawtirniAgent:
             return {"error": f"{type(exc).__name__}: {exc}"}
 
     # ------------------------------------------------------------------ tools
-    def _create_draft(self, shop_id, a, owner_text):
+    def _create_draft(self, shop_id, a, owner_text, run=None):
+        run = run or {}
         settings = self.settings(shop_id)
+        a = dict(a)
+        name_note = None
+        name = (a.get("customer_name") or "").strip()
+        said = owner_text + " " + run.get("heard", "")
+        if name and customer_key(name) not in GENERIC_CUSTOMERS and not run.get("pending_at_start") \
+                and not name_in_text(name, said):
+            # Guard: the model carried a name over from an earlier sale. A message with no name = walk-in customer.
+            name_note = (f"اسم «{name}» غير موجود في رسالة المالك، فكتبت الفاتورة لزبون نقدي. "
+                         "لا تنسب البيعة لزبون سابق.")
+            a["customer_name"] = None
+            if not (a.get("buyer_tax_number") and str(a["buyer_tax_number"]) in said):
+                a["customer_type"], a["buyer_tax_number"] = "consumer", None
         lines, flags = invoice.build_lines(a.get("lines") or [], self.catalog_for(shop_id), settings)
         inv = {"kind": "sale", "customer_name": a.get("customer_name"),
                "customer_type": a.get("customer_type") if a.get("customer_type") in ("consumer", "business") else "consumer",
@@ -769,6 +803,10 @@ class FawtirniAgent:
                "lines": [f"{l['qty']:g} × {l['name']} ({l['color']} {l['size']}) @ {l['unit_price']:g}" for l in lines]}
         if memory_note:
             out["customer_memory"] = memory_note
+        if name_note:
+            out["customer"] = "زبون نقدي"
+            out["note"] = name_note
+            self.store.log(shop_id, "system", "customer_name_dropped", {"invoice_id": inv_id, "name": name})
         return out
 
     def _duplicate_flags(self, shop_id, inv) -> list[str]:
