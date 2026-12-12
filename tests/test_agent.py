@@ -31,7 +31,8 @@ def draft_steps(lines, **extra):
             "payment": "cash", "lines": lines}
     args.update(extra)
     return [
-        {"thought": "ابحث", "tool": "search_catalog", "args": {"query": "جينز"}},
+        {"thought": "ابحث", "tool": "search_catalog",
+         "args": {"queries": [Catalog().get(l["sku"]).name for l in lines]}},
         {"thought": "أنشئ", "tool": "create_draft_invoice", "args": args},
         {"thought": "خلص", "tool": "reply", "args": {"message": "جهزت المسودة."}},
     ]

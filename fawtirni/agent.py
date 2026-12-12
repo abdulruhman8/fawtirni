@@ -724,8 +724,15 @@ class FawtirniAgent:
                 for q in queries[:10]:
                     res = cat.search(str(q), limit=3)
                     out[str(q)] = res or "لا يوجد صنف مطابق في الكتالوج"
+                    run.setdefault("seen_skus", set()).update(r["sku"] for r in res or [])
                 return {"results": out}
             if tool == "create_draft_invoice":
+                seen = run.get("seen_skus")
+                unseen = [l.get("sku") for l in (args.get("lines") or []) if seen and l.get("sku") not in seen]
+                if unseen:
+                    # Guard: every line must use a product the catalog search actually returned in this run
+                    return {"error": f"الأصناف {unseen} لم تظهر في نتائج search_catalog لهذه الرسالة. "
+                                     "استخدم sku من نتائج البحث فقط، وطابق كل سطر مع نتيجة بحثه (مثلًا كلسات = جوارب)."}
                 out = self._create_draft(shop_id, args, owner_text, run)
                 if out.get("invoice_id"):
                     run["drafts_created"] = run.get("drafts_created", 0) + 1

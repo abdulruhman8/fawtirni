@@ -527,3 +527,28 @@ def test_unnamed_sale_is_walk_in_not_previous_customer(agent):
     agent.llm.steps = draft_steps([{"sku": sku_of("jacket"), "qty": 1, "unit_price": 30}])
     agent.handle_message(SHOP, "بعت لابو خاالد جاكيت ب30")
     assert agent.store.list(SHOP, status="draft")[-1]["customer_name"] == "أبو خالد"
+
+
+def test_draft_rejects_sku_not_returned_by_search(tmp_path):
+    """A product the model invents (or mixes up) is refused, so it must pick from the search results."""
+    from fawtirni import jofotara
+    from fawtirni.agent import FawtirniAgent
+    from fawtirni.catalog import Catalog
+    from fawtirni.llm import ScriptedLLM
+    from fawtirni.store import Store
+    jofotara._seen_ids.clear()
+    cat = Catalog()
+    socks = next(p.sku for p in cat.products if p.type == "socks")
+    belt = next(p.sku for p in cat.products if p.type == "belt")
+    agent = FawtirniAgent(ScriptedLLM([
+        {"tool": "search_catalog", "args": {"queries": ["كلسات"]}},
+        {"tool": "create_draft_invoice", "args": {"customer_type": "consumer", "payment": "cash",
+                                                  "lines": [{"sku": belt, "qty": 3, "unit_price": 3}]}},
+        {"tool": "create_draft_invoice", "args": {"customer_type": "consumer", "payment": "cash",
+                                                  "lines": [{"sku": socks, "qty": 3, "unit_price": 3}]}},
+        {"tool": "reply", "args": {"message": "تمام"}},
+    ]), store=Store(tmp_path / "k.db"), catalog=cat)
+    agent.handle_message("s", "3 كلسات ب3")
+    assert "error" in agent.last_trace[1]["observation"]
+    drafts = agent.store.list("s", status="draft")
+    assert len(drafts) == 1 and drafts[0]["lines"][0]["sku"] == socks
