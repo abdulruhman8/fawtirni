@@ -19,6 +19,17 @@ def normalize(text: str) -> str:
     return t
 
 
+def stem(word: str) -> str:
+    """Very light Arabic stemmer for matching dual/plural forms: قبعتين، قبعات، قبعة -> قبع."""
+    w = word
+    if w.startswith("ال") and len(w) > 4:
+        w = w[2:]
+    for suf in ("تين", "ين", "ات", "ه"):
+        if w.endswith(suf) and len(w) - len(suf) >= 3:
+            return w[: -len(suf)]
+    return w
+
+
 @dataclass
 class Product:
     sku: str
@@ -36,18 +47,27 @@ class Product:
         return d
 
 
+def product_from_row(r: dict) -> Product:
+    aliases = r.get("aliases") or ""
+    if isinstance(aliases, str):
+        aliases = [a.strip() for a in aliases.replace("،", "|").replace(",", "|").split("|") if a.strip()]
+    return Product(sku=str(r["sku"]).strip(), type=str(r.get("type") or "").strip(), name=str(r["name"]).strip(),
+                   aliases=aliases, size=str(r.get("size") or "").strip(), color=str(r.get("color") or "").strip(),
+                   price_jod=float(r["price_jod"]), tax_rate=float(r.get("tax_rate") or 0.16))
+
+
+def read_csv_rows(path=None) -> list[dict]:
+    path = path or config.DATA_DIR / "catalog.csv"
+    with open(path, encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
 class Catalog:
-    def __init__(self, path=None):
-        path = path or config.DATA_DIR / "catalog.csv"
-        self.products: list[Product] = []
-        with open(path, encoding="utf-8") as f:
-            for r in csv.DictReader(f):
-                self.products.append(Product(
-                    sku=r["sku"], type=r["type"], name=r["name"],
-                    aliases=[a for a in r["aliases"].split("|") if a],
-                    size=r["size"], color=r["color"],
-                    price_jod=float(r["price_jod"]), tax_rate=float(r["tax_rate"]),
-                ))
+    def __init__(self, path=None, rows=None):
+        """Default: the CSV catalog. rows=[dict] builds a catalog from a shop's own products table."""
+        if rows is None:
+            rows = read_csv_rows(path)
+        self.products: list[Product] = [product_from_row(r) for r in rows]
         self.by_sku = {p.sku: p for p in self.products}
 
     def get(self, sku: str):
@@ -56,12 +76,16 @@ class Catalog:
     def _score(self, p: Product, q: str) -> float:
         terms = [normalize(p.name)] + [normalize(a) for a in p.aliases]
         best = 0.0
+        q_stems = {stem(w) for w in q.split() if len(stem(w)) >= 3}
         for term in terms:
             if term and term in q:
                 best = max(best, 1.0 + len(term) / 100)  # longer exact match wins
             else:
                 for word in q.split():
                     best = max(best, SequenceMatcher(None, term, word).ratio())
+                # word-level match on light stems: "قبعتين" finds "قبعة صوف", "حذاء" finds "حذاء رياضي"
+                if any(stem(tw) in q_stems for tw in term.split() if len(stem(tw)) >= 3):
+                    best = max(best, 0.95)
         bonus = 0.0
         if normalize(p.color) in q:
             bonus += 0.05

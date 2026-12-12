@@ -90,3 +90,20 @@ class ScriptedLLM:
 
     def read_image(self, image, mime="image/jpeg"):
         return self.image_text
+
+
+class UnavailableLLM:
+    """Used when no GEMINI_API_KEY is set: the site still opens (catalog, settings, reports, invoices),
+    and chat messages get a clear error instead of crashing the server."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+
+    def json(self, prompt, system):
+        raise LLMError(self.reason)
+
+    def transcribe(self, audio, mime="audio/ogg"):
+        raise LLMError(self.reason)
+
+    def read_image(self, image, mime="image/jpeg"):
+        raise LLMError(self.reason)
