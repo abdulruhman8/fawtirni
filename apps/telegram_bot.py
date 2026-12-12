@@ -5,6 +5,7 @@ Run:  python apps/telegram_bot.py      (needs TELEGRAM_BOT_TOKEN and GEMINI_API_
 import asyncio
 import logging
 import sys
+from datetime import date, datetime
 from pathlib import Path
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -78,6 +79,34 @@ async def on_today(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await send_replies(update, replies, chat_id, context)
 
 
+_reminded: set = set()   # (chat_id, day) already reminded today
+
+
+def telegram_chats():
+    """Chats that talked to the bot (Telegram chat ids are numbers; web sessions start with 'web-')."""
+    return [s for s in agent.store.shops_with_activity() if s.lstrip("-").isdigit()]
+
+
+async def close_reminder(context: ContextTypes.DEFAULT_TYPE):
+    """At the shop's closing time, show the approval card once a day. It only SHOWS the card: never submits."""
+    now = datetime.now()
+    for chat_id in telegram_chats():
+        key = (chat_id, date.today())
+        if key in _reminded:
+            continue
+        try:
+            hh, mm = (int(x) for x in str(agent.settings(chat_id).get("close_time") or "21:00").split(":")[:2])
+        except ValueError:
+            continue
+        if (now.hour, now.minute) < (hh, mm):
+            continue
+        _reminded.add(key)
+        if not agent.store.list(chat_id, status="draft"):
+            continue
+        await context.bot.send_message(int(chat_id), "🕘 صار وقت تسكير اليوم. هاي المسودات بتستنى اعتمادك:")
+        await send_replies(None, agent.approval_card(chat_id), int(chat_id), context)
+
+
 async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
@@ -97,6 +126,10 @@ def main():
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO | filters.PHOTO, on_media))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
+    if app.job_queue is not None:   # needs python-telegram-bot[job-queue]
+        app.job_queue.run_repeating(close_reminder, interval=300, first=30)
+    else:
+        logging.warning("JobQueue not installed: the automatic close-time reminder is off")
     logging.info("Fawtirni bot running (model=%s, jofotara=%s)", config.GEMINI_MODEL, config.JOFOTARA_MODE)
     app.run_polling()
 

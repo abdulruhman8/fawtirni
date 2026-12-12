@@ -434,3 +434,31 @@ def test_index_and_static_served(client):
     assert r.status_code == 200 and "{{V}}" not in r.text
     assert client.get("/static/fonts/IBMPlexSansArabic-Regular.woff2").status_code == 200
     assert client.get("/health").json()["ok"]
+
+
+# ---------------------------------------------------------------- P2.3 Telegram close-time reminder
+def test_telegram_close_reminder_shows_card_and_never_submits(agent, monkeypatch):
+    import asyncio
+    from fawtirni import config
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "dummy-key-for-import")
+    import apps.telegram_bot as tg
+    monkeypatch.setattr(tg, "agent", agent)
+    tg._reminded.clear()
+    chat = "777000"
+    agent.llm.steps = draft_steps([{"sku": sku_of("jeans"), "qty": 1, "unit_price": 15}])
+    agent.handle_message(chat, "بعت جينز ب15")
+    agent.store.save_settings(chat, {"close_time": "00:00"})
+
+    sent = []
+
+    class Bot:
+        async def send_message(self, chat_id, text, reply_markup=None):
+            sent.append((chat_id, text, reply_markup))
+
+    class Ctx:
+        bot = Bot()
+
+    asyncio.run(tg.close_reminder(Ctx()))
+    asyncio.run(tg.close_reminder(Ctx()))      # only once a day
+    assert len(sent) == 2 and "تسكير" in sent[0][1] and "ملخص للاعتماد" in sent[1][1]
+    assert agent.store.list(chat, status="submitted") == []

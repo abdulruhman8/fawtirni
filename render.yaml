@@ -12,3 +12,5 @@ services:
         value: gemini-3.1-flash-lite
       - key: JOFOTARA_MODE
         value: mock
+      - key: TZ
+        value: Asia/Amman
