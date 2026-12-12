@@ -82,7 +82,7 @@ docker run -p 7860:7860 --env-file .env fawtirni     # ثم افتح http://loca
 ## 4. الاختبارات والقياس
 
 ```bash
-pytest -q                                # 42 اختبارًا تعمل بدون مفتاح API (نموذج لغوي وهمي بخطوات مكتوبة)
+pytest -q                                # 44 اختبارًا تعمل بدون مفتاح API (نموذج لغوي وهمي بخطوات مكتوبة)
 python scripts/evaluate.py --publish     # يقيس الوكيل الحقيقي (Gemini) على 45 رسالة ويكتب docs/eval_report.json لصفحة /eval
 ```
 
@@ -95,7 +95,7 @@ apps/web.py              واجهة الويب و API (رسائل، بث الخ�
 apps/static/             واجهة المحادثة (index.html + app.css + app.js) والخط IBM Plex Sans Arabic والشعار
 apps/telegram_bot.py     قناة تيليغرام بنفس الوكيل + تذكير وقت الإغلاق
 fawtirni/agent.py        حلقة الوكيل، الأدوات، ذاكرة الزبائن، كشف التكرار، نقطة الموافقة البشرية، الرفع
-fawtirni/llm.py          الاتصال بـ Gemini (نص + صوت + صورة)
+fawtirni/llm.py          الاتصال بـ Gemini (نص + صوت + صورة)؛ الصوت يصل غالبًا نصًا من تمييز الكلام في المتصفح
 fawtirni/catalog.py      البحث في الكتالوج مع توحيد الكتابة العربية ومرادفات اللهجة والمثنى والجمع
 fawtirni/invoice.py      حساب الضريبة، التدقيق، بناء UBL 2.1 XML، صفحة الفاتورة مع QR
 fawtirni/reports.py      التقارير، تصدير CSV، صفحة المحاسب، صفحة دقة الوكيل
